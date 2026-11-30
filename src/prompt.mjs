@@ -1,3 +1,5 @@
+import { buildGitHubRelayPrompt } from './github-relay-prompt.mjs';
+
 /**
  * Builds the ready-to-paste instruction block for a cloud agent.
  * This is the key piece for Arena.ai Agent Mode, where the agent has a bash
@@ -5,6 +7,7 @@
  * you simply paste this text into the chat.
  */
 export function buildPrompt(cfg, { baseUrl, tool, device } = {}) {
+  if (cfg.githubRelay?.enabled) return buildGitHubRelayPrompt(cfg, tool);
   const url = (baseUrl || cfg.publicUrl || `http://${cfg.host}:${cfg.port}`).replace(/\/+$/, '');
   const target = device || cfg.device;
   // Prompt is now short: link to /tools instead of full catalog (57 tools) — agent can fetch when needed

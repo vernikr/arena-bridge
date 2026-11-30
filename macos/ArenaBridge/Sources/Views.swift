@@ -111,7 +111,7 @@ struct StatusCard: View {
                 row("Mode", model.mode)
                 row("Tools", model.toolCount == 0 ? "—" : "\(model.toolCount)")
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Address")
+                    Text(model.githubRelayEnabled ? "Mailbox" : "Address")
                         .foregroundStyle(.secondary)
                         .frame(width: 90, alignment: .leading)
                     Text(model.githubRelayEnabled
@@ -130,6 +130,17 @@ struct StatusCard: View {
                     .buttonStyle(.borderless)
                     .disabled(model.url == nil || model.githubRelayEnabled)
                     .help("Copy")
+                }
+                if model.githubRelayEnabled {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 90, alignment: .leading)
+                        Text("This Mac polls the private GitHub mailbox. No public URL, tunnel, or incoming connection is required.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 HStack(alignment: .firstTextBaseline) {
                     Text("Notifications")
@@ -256,7 +267,7 @@ struct ActionsCard: View {
                 Button {
                     model.copyPrompt()
                 } label: {
-                    Label("Copy the agent prompt", systemImage: "doc.on.doc")
+                    Label(model.githubRelayEnabled ? "Copy GitHub agent instructions" : "Copy the agent prompt", systemImage: "doc.on.doc")
                 }
             }
             ForEach(model.missingPermissions) { kind in

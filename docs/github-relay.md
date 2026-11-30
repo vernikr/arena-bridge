@@ -30,6 +30,12 @@ arena-bridge service install --command relay
 
 The local API remains available on its configured loopback address for the desktop app. The public tunnel is not started.
 
+## Agent instructions
+
+When GitHub Relay is enabled, `arena-bridge prompt` automatically prints the GitHub workflow instead of the HTTP/API prompt. The macOS app's **Copy GitHub agent instructions** button copies the same text. The prompt includes the configured mailbox and device name, the complete tool catalog with argument schemas, the issue envelope, and the result/rejection/interruption markers. It contains no Arena Bridge HTTP token.
+
+Give that prompt to the cloud agent that has access to the private mailbox repository. The agent creates one issue per tool call, waits for the result comment, and uses the returned result to continue multi-step work.
+
 ## Submit a request
 
 The remote agent creates an issue in the private mailbox repository. The title must start with `[arena-bridge]`. The body is a JSON envelope:
