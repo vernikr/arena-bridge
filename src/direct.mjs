@@ -84,9 +84,9 @@ export function createDirectServer(cfg, engine, runtime = null) {
           pending_approvals: pending,
           audit_count: auditCount,
           log_size: logSize,
-          has_public_url: runtime ? !!runtime().public_url : !!(cfg.fixedPublicUrl || cfg.publicUrl),
-          public_url: runtime ? runtime().public_url ?? null : cfg.fixedPublicUrl || cfg.publicUrl || null,
-          tunnel_alive: runtime ? runtime().tunnel_alive ?? null : null,
+          has_public_url: !cfg.githubRelay?.enabled && (runtime ? !!runtime().public_url : !!(cfg.fixedPublicUrl || cfg.publicUrl)),
+          public_url: cfg.githubRelay?.enabled ? null : (runtime ? runtime().public_url ?? null : cfg.fixedPublicUrl || cfg.publicUrl || null),
+          tunnel_alive: cfg.githubRelay?.enabled ? null : (runtime ? runtime().tunnel_alive ?? null : null),
         });
       }
 
