@@ -571,6 +571,10 @@ arena_bridge/  тот же функционал на Python (stdlib only)
 | скриншоты не работают | `arena-bridge permissions` — выдайте Arena Bridge Screen Recording и Accessibility (see [macOS permissions](#macos-permissions)) |
 | `peekaboo_not_found` | поставьте Peekaboo или укажите путь: `arena-bridge init` + `peekabooPath` в конфиге |
 
+## GitHub Relay (no VPS)
+
+See [GitHub Relay setup](docs/github-relay.md) for the outbound-only GitHub Issues transport.
+
 ## Лицензия
 
 MIT

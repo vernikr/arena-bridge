@@ -31,6 +31,8 @@ final class AppModel: ObservableObject {
     @Published var operation: ServiceOp?
     var cancelRequested = false
     @Published var publicReady = false
+    @Published var githubRelayEnabled = false
+    @Published var githubRelayRepository: String? = nil
     @Published var shownArtifact: Artifact? = nil
     @Published var notificationsAllowed = false
     @Published var screenAccess: Bool? = nil
@@ -279,6 +281,8 @@ final class AppModel: ObservableObject {
         }
 
         let config = bridge.config
+        if githubRelayEnabled != config.githubRelayEnabled { githubRelayEnabled = config.githubRelayEnabled }
+        if githubRelayRepository != config.githubRelayRepository { githubRelayRepository = config.githubRelayRepository }
         // A successful health response is authoritative: nil means there is no live tunnel.
         // Keep the saved URL only while the local API itself is unavailable.
         let nextURL = health.0 == 200 ? liveUrl : config.publicUrl
@@ -294,13 +298,14 @@ final class AppModel: ObservableObject {
 
         // A start may time out just before ngrok finishes reconnecting. Clear its
         // stale failure only after health confirms the live tunnel and tools are ready.
+        let transportReady = config.githubRelayEnabled
+            || (health.1["has_public_url"] as? Bool == true && health.1["tunnel_alive"] as? Bool == true)
         if let op = operation,
            op.starting,
            op.reason != nil,
            op.step >= 5,
            health.0 == 200,
-           health.1["has_public_url"] as? Bool == true,
-           health.1["tunnel_alive"] as? Bool == true,
+           transportReady,
            tools.0 == 200,
            toolCount > 0 {
             operation = nil
@@ -358,15 +363,18 @@ final class AppModel: ObservableObject {
     func start() {
         guard !transitioning, !running else { return }
         Task {
-            await run(starting: true, [
+            var steps: [(String, () async -> String?)] = [
                 ("Checking setup", checkSetup),
                 ("Stopping old process", stopOld),
                 ("Loading service", { await self.blocking("launchctl did not answer in 10 s") { Bridge.load() } }),
                 ("Starting process", { await self.blocking("launchctl did not answer in 10 s") { Bridge.kick() || Bridge.reload() } }),
                 ("Waiting for the local API", { await self.waitFor(15) { await self.flag("ok") } ? nil : "local API did not answer in 15 s" }),
-                ("Waiting for the public address", { await self.waitFor(60) { await self.flag("has_public_url") } ? nil : "public address not ready in 60 s" }),
-                ("Checking tools", { await self.waitFor(5) { await self.toolCount() > 0 } ? nil : "no tools reported in 5 s" }),
-            ])
+            ]
+            if !bridge.config.githubRelayEnabled {
+                steps.append(("Waiting for the public address", { await self.waitFor(60) { await self.flag("has_public_url") } ? nil : "public address not ready in 60 s" }))
+            }
+            steps.append(("Checking tools", { await self.waitFor(5) { await self.toolCount() > 0 } ? nil : "no tools reported in 5 s" }))
+            await run(starting: true, steps)
         }
     }
 

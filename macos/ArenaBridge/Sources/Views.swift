@@ -114,7 +114,9 @@ struct StatusCard: View {
                     Text("Address")
                         .foregroundStyle(.secondary)
                         .frame(width: 90, alignment: .leading)
-                    Text(model.url ?? "not set")
+                    Text(model.githubRelayEnabled
+                         ? "GitHub Issues · " + (model.githubRelayRepository ?? "mailbox not configured")
+                         : (model.url ?? "not set"))
                         .font(.system(.body, design: .monospaced))
                         .textSelection(.enabled)
                         .lineLimit(1)
@@ -126,7 +128,7 @@ struct StatusCard: View {
                         Image(systemName: "doc.on.doc")
                     }
                     .buttonStyle(.borderless)
-                    .disabled(model.url == nil)
+                    .disabled(model.url == nil || model.githubRelayEnabled)
                     .help("Copy")
                 }
                 HStack(alignment: .firstTextBaseline) {
@@ -177,7 +179,7 @@ struct StepIndicator: View {
                 }
             } else if model.running {
                 Image(systemName: "circle.fill").foregroundStyle(.green)
-                Text(model.publicReady ? "Running · public address ready" : "Running · no public address")
+                Text(model.githubRelayEnabled ? "Running · GitHub Relay" : (model.publicReady ? "Running · public address ready" : "Running · no public address"))
             } else {
                 Image(systemName: "circle").foregroundStyle(.secondary)
                 Text("Stopped").foregroundStyle(.secondary)

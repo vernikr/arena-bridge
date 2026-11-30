@@ -22,6 +22,7 @@ export const DEFAULTS = {
   device: os.hostname(), // this device's name
   roots: [os.homedir()], // retained for older configs; path access is not restricted by roots
   tunnel: { bin: 'ngrok', domain: null, authtoken: null },
+  githubRelay: { enabled: false, repository: null, token: null, allowedActors: [], pollIntervalMs: 10000 },
   protected: [
     '~/.arena-bridge',
     '~/.ssh',

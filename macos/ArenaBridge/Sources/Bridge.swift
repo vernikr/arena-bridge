@@ -17,6 +17,8 @@ struct BridgeConfig {
     var telegramEnabled = false
     var telegramChats: [String] = []
     var installed = false
+    var githubRelayEnabled = false
+    var githubRelayRepository: String? = nil
 
     static var home: URL {
         let env = ProcessInfo.processInfo.environment["ARENA_BRIDGE_HOME"]
@@ -47,6 +49,10 @@ struct BridgeConfig {
         if let tunnel = raw["tunnel"] as? [String: Any] {
             cfg.tunnelBin = tunnel["bin"] as? String ?? cfg.tunnelBin
             cfg.tunnelDomain = tunnel["domain"] as? String
+        }
+        if let relay = raw["githubRelay"] as? [String: Any] {
+            cfg.githubRelayEnabled = relay["enabled"] as? Bool ?? false
+            cfg.githubRelayRepository = relay["repository"] as? String
         }
         cfg.requireApproval = raw["requireApproval"] as? Bool ?? cfg.requireApproval
         if let tg = raw["telegram"] as? [String: Any] {

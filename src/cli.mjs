@@ -7,6 +7,7 @@ import { Engine } from './engine.mjs';
 import { createDirectServer } from './direct.mjs';
 import { createHubServer } from './hub.mjs';
 import { runDevice } from './device.mjs';
+import { runGitHubRelay } from './github-relay.mjs';
 import { buildPrompt } from './prompt.mjs';
 import { listApprovals, decide } from './approvals.mjs';
 import { tailAudit, auditDir, listArtifacts, pruneArtifacts } from './audit.mjs';
@@ -44,7 +45,7 @@ import {
   startPoller,
 } from './telegram.mjs';
 
-const REPEATABLE_FLAGS = new Set(['root']);
+const REPEATABLE_FLAGS = new Set(['root', 'allow-actor']);
 
 export function validateConfig(cfg = {}) {
   const errors = [];
@@ -92,6 +93,18 @@ export function validateConfig(cfg = {}) {
     nonEmptyString('tunnel.bin', cfg.tunnel.bin);
     if (cfg.tunnel.domain != null && (typeof cfg.tunnel.domain !== 'string' || /\s/.test(cfg.tunnel.domain))) add('tunnel.domain must be a hostname without spaces');
     if (cfg.tunnel.authtoken != null && typeof cfg.tunnel.authtoken !== 'string') add('tunnel.authtoken must be a string or null');
+  }
+  if (!cfg.githubRelay || typeof cfg.githubRelay !== 'object' || Array.isArray(cfg.githubRelay)) add('githubRelay must be an object');
+  else {
+    const relay = cfg.githubRelay;
+    if (typeof relay.enabled !== 'boolean') add('githubRelay.enabled must be boolean');
+    if (relay.enabled) {
+      nonEmptyString('githubRelay.repository', relay.repository);
+      if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(String(relay.repository || ''))) add('githubRelay.repository must be owner/name');
+      nonEmptyString('githubRelay.token', relay.token);
+      if (!Array.isArray(relay.allowedActors) || !relay.allowedActors.length || relay.allowedActors.some((v) => typeof v !== 'string' || !v.trim())) add('githubRelay.allowedActors must contain GitHub logins or numeric IDs');
+      integerRange('githubRelay.pollIntervalMs', Number(relay.pollIntervalMs), 5000, 60000);
+    }
   }
   if (cfg.peekabooPath != null && typeof cfg.peekabooPath !== 'string') add('peekabooPath must be a string or null');
   if (!cfg.telegram || typeof cfg.telegram !== 'object' || Array.isArray(cfg.telegram)) add('telegram must be an object');
@@ -155,6 +168,7 @@ Commands:
   tunnel               Start the API + a cloudflared quick tunnel, print the ready prompt
   stop                 Stop the service, the API and every tunnel of this bridge
   hub                  Run a relay server that many devices connect to
+  relay                Run the GitHub Issues relay (outbound HTTPS; no VPS or tunnel)
   connect              Connect this machine to a hub as a device
   prompt               Print the ready-to-paste agent instructions
   tools                Print the tool catalog as JSON
@@ -181,7 +195,7 @@ Commands:
   version              Show the installed version and the latest one on npm
   update               Update this package from npm (--check to only look)
   service              Run the bridge as a macOS background service
-                       install | uninstall | status | logs [-n N]
+                       install [--command tunnel|relay] | uninstall | status | logs [-n N]
   restart              Restart the service if installed, else show how (alias)
   browser [--json]      The agent's own browser profiles (list --json for automation)
                        list | login <name> | close <name> | clean [--days 30]   (open = deprecated alias of login)
@@ -193,6 +207,10 @@ Common options:
   --port N             listen port (default: 8787)
   --host ADDR          bind address (default: 127.0.0.1)
   --hub URL            hub base URL (for "connect" / init --mode hub)
+  --repo OWNER/REPO    private GitHub mailbox repository (for relay)
+  --token TOKEN        GitHub API token (for relay)
+  --allow-actor LOGIN  allowed GitHub account (repeatable; for relay)
+  --poll-interval MS   GitHub polling interval, 5000–60000 (default 10000)
   --public-url URL     persistent URL from an externally managed tunnel (skips quick tunnel)
   --protocol P         tunnel transport: http2 (default, works on locked-down networks) or quic
   --bin PATH           tunnel binary to run (default: cloudflared; "ngrok" is supported too)
@@ -521,6 +539,49 @@ async function cmdConnect(args) {
   await runDevice(cfg, engine, { log: (m) => console.log(m) });
 }
 
+async function cmdRelay(args) {
+  const cfg = loadConfig();
+  const relay = { ...(cfg.githubRelay || {}) };
+  if (args.flags.repo) relay.repository = String(args.flags.repo);
+  if (args.flags.token) relay.token = String(args.flags.token);
+  if (args.flags['allow-actor']) {
+    const values = Array.isArray(args.flags['allow-actor']) ? args.flags['allow-actor'] : [args.flags['allow-actor']];
+    relay.allowedActors = values.map(String);
+  }
+  if (args.flags['poll-interval']) relay.pollIntervalMs = Number(args.flags['poll-interval']);
+  relay.enabled = true;
+  cfg.githubRelay = relay;
+  const errors = validateConfig(cfg);
+  if (errors.length) throw new Error(errors.join('; '));
+  saveConfig(cfg);
+
+  const engine = new Engine(cfg, { base: cfg.roots?.[0] || os.homedir() });
+  const server = createDirectServer(cfg, engine);
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(cfg.port, cfg.host, resolve);
+  });
+  writePid('bridge');
+  bridgeEvent('start', { port: cfg.port, reason: 'github relay' });
+  console.log(`arena-bridge local API on http://${cfg.host}:${cfg.port}`);
+  console.log(`GitHub Relay: ${relay.repository} → ${cfg.device} (poll every ${relay.pollIntervalMs / 1000}s)`);
+  console.log('Remote agents submit [arena-bridge] issues to the private mailbox repository; results appear as issue comments.');
+
+  const worker = runGitHubRelay(cfg, engine, { log: (message) => console.log(message) });
+  const bye = () => {
+    worker.stop();
+    bridgeEvent('stop', { reason: 'signal' });
+    clearPid('bridge', process.pid);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 2000).unref();
+  };
+  process.on('SIGINT', bye);
+  process.on('SIGTERM', bye);
+  process.on('SIGHUP', bye);
+  watchParent(bye);
+  await worker.done;
+}
+
 function cmdPrompt(args) {
   const cfg = loadConfig();
   const engine = new Engine(cfg, { base: cfg.roots?.[0] || os.homedir() });
@@ -704,8 +765,10 @@ function cmdStatus(args) {
   const hasConfig = fs.existsSync(path.join(CONFIG_DIR, 'config.json'));
   checks.push({ name: 'config', ok: hasConfig, detail: hasConfig ? CONFIG_DIR : 'missing — run arena-bridge init' });
   checks.push({ name: 'token', ok: !!cfg.token, detail: cfg.token ? 'present' : 'MISSING' });
-  const effectivePublicUrl = cfg.fixedPublicUrl || cfg.publicUrl;
-  checks.push({ name: 'publicUrl', ok: !!effectivePublicUrl, detail: effectivePublicUrl || 'not set — run arena-bridge tunnel' });
+  const relayEnabled = !!cfg.githubRelay?.enabled;
+  const effectivePublicUrl = relayEnabled ? null : (cfg.fixedPublicUrl || cfg.publicUrl);
+  checks.push({ name: 'publicUrl', ok: relayEnabled || !!effectivePublicUrl, detail: relayEnabled ? 'not used (GitHub relay)' : (effectivePublicUrl || 'not set — run arena-bridge tunnel') });
+  if (relayEnabled) checks.push({ name: 'GitHub relay', ok: !!(cfg.githubRelay.repository && cfg.githubRelay.token && cfg.githubRelay.allowedActors?.length), detail: cfg.githubRelay.repository || 'configuration incomplete' });
   try {
     const pending = listApprovals().filter(a => a.status==='pending').length;
     checks.push({ name: 'pending approvals', ok: true, detail: `${pending} pending` });
@@ -719,14 +782,15 @@ function cmdStatus(args) {
     console.log(JSON.stringify({ ok: checks.every(c=>c.ok && c.name!=='pending approvals' && c.name!=='API port'), checks, version: cfg._state?.version || undefined, publicUrl: effectivePublicUrl || null }, null, 2));
   } else {
     for (const c of checks) console.log(`${c.ok ? '✓' : (c.name==='publicUrl' ? '○' : '✗')} ${c.name.padEnd(18)} ${c.detail}`);
-    console.log(`\nPublic URL: ${effectivePublicUrl || '(not set)'}`);
-    if (!effectivePublicUrl) console.log('Run: arena-bridge tunnel  or  arena-bridge service install');
+    console.log(`\nPublic URL: ${effectivePublicUrl || (relayEnabled ? '(not used; GitHub relay)' : '(not set)')}`);
+    if (!effectivePublicUrl && !relayEnabled) console.log('Run: arena-bridge tunnel  or  arena-bridge service install');
   }
 }
 
 function cmdUrl() {
   const cfg = loadConfig();
-  const publicUrl = cfg.fixedPublicUrl || cfg.publicUrl;
+  const publicUrl = cfg.githubRelay?.enabled ? null : (cfg.fixedPublicUrl || cfg.publicUrl);
+  if (cfg.githubRelay?.enabled) { console.log('GitHub Relay is active; no public URL is used.'); return; }
   if (!publicUrl) {
     console.log('no public URL yet — run "arena-bridge tunnel" (or "arena-bridge service install")');
     process.exitCode = 1;
@@ -820,13 +884,14 @@ function cmdService(args) {
       authtoken: args.flags.authtoken || cfg.tunnel?.authtoken,
       port: args.flags.port !== undefined ? args.flags.port : cfg.port,
       fixedPublicUrl: args.flags['public-url'] !== undefined ? String(args.flags['public-url']) : cfg.fixedPublicUrl || null,
+      command: args.flags.command || (cfg.githubRelay?.enabled ? 'relay' : 'tunnel'),
     };
     const res = what === 'configure' ? serviceConfigure(options) : serviceInstall(options);
     if (!res.ok) throw new Error(res.detail);
     console.log(`\u2713 service ${what === 'configure' ? 'configuration saved' : 'installed'}: ${res.plist}`);
     if (what === 'configure') return;
     console.log('  reload scheduled in 3 seconds; check: arena-bridge service status');
-    console.log('  the bridge now starts with the system and keeps a public URL alive');
+    console.log(options.command === 'relay' ? '  the GitHub Relay starts with the system; no tunnel is started' : '  the bridge now starts with the system and keeps a public URL alive');
     console.log('  current URL: arena-bridge url');
     return;
   }
@@ -1177,7 +1242,17 @@ async function cmdDoctor(args) {
   if (args?.flags?.remote) {
     const host = ['0.0.0.0', '::', ''].includes(String(cfg.host || '127.0.0.1')) ? '127.0.0.1' : cfg.host;
     const base = cfg.fixedPublicUrl || cfg.publicUrl;
-    if (!base) {
+    if (cfg.githubRelay?.enabled) {
+      const relay = cfg.githubRelay;
+      checks.push({ name: 'GitHub relay config', code: 'github_relay_config', passed: !!(relay.repository && relay.token && relay.allowedActors?.length), detail: relay.repository || 'configuration incomplete', hint: 'arena-bridge relay --repo OWNER/PRIVATE-MAILBOX --token TOKEN --allow-actor LOGIN' });
+      const host = ['0.0.0.0', '::', ''].includes(String(cfg.host || '127.0.0.1')) ? '127.0.0.1' : cfg.host;
+      try {
+        const response = await fetch(`http://${host}:${cfg.port || 8787}/health`);
+        checks.push({ name: 'local API', code: 'local_api', passed: response.ok, detail: `HTTP ${response.status}`, hint: 'restart the GitHub Relay service' });
+      } catch (error) {
+        checks.push({ name: 'local API', code: 'local_api', passed: false, detail: error.message, hint: 'start the GitHub Relay service' });
+      }
+    } else if (!base) {
       checks.push({ name: 'public endpoint', code: 'public_endpoint', passed: false, detail: 'no public URL configured', hint: 'set fixedPublicUrl or run arena-bridge tunnel' });
     } else {
       const remote = await checkRemoteHealth({
@@ -1223,8 +1298,9 @@ async function cmdDoctor(args) {
   ].find((c) => fs.existsSync(c));
   checks.push({ name: 'chrome', code: 'chrome', passed: !!chrome, detail: chrome || 'not found in /Applications', hint: 'install Chrome to use browser tools' });
   const ok = checks.every(c => c.passed);
+  const effectivePublicUrl = cfg.githubRelay?.enabled ? null : (cfg.fixedPublicUrl || cfg.publicUrl || null);
   if (isJson) {
-    try { const t = { cold_start_ms: coldStartMs(), memory: mem(), uptime_sec: uptimeSec() }; console.log(JSON.stringify({ ok, version: VERSION, publicUrl: cfg.fixedPublicUrl || cfg.publicUrl || null, node: process.version, telemetry: t, checks }, null, 2)); } catch { console.log(JSON.stringify({ ok, version: VERSION, publicUrl: cfg.fixedPublicUrl || cfg.publicUrl || null, node: process.version, checks }, null, 2)); }
+    try { const t = { cold_start_ms: coldStartMs(), memory: mem(), uptime_sec: uptimeSec() }; console.log(JSON.stringify({ ok, version: VERSION, publicUrl: effectivePublicUrl, node: process.version, telemetry: t, checks }, null, 2)); } catch { console.log(JSON.stringify({ ok, version: VERSION, publicUrl: effectivePublicUrl, node: process.version, checks }, null, 2)); }
   } else {
     for (const c of checks) {
       console.log(`${c.passed ? '✓' : '✗'} ${c.name.padEnd(18)} ${c.detail}`);
@@ -1253,6 +1329,8 @@ export async function main(argv = process.argv.slice(2)) {
       return cmdHub(args);
     case 'connect':
       return cmdConnect(args);
+    case 'relay':
+      return cmdRelay(args);
     case 'prompt':
       return cmdPrompt(args);
     case 'tools':

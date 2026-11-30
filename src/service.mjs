@@ -105,7 +105,7 @@ exec "${stableNode()}" "${cliEntry()}" "$@"
  * accessibility permissions to the app, so the system settings show its name. Without the app
  * the service starts the wrapper script.
  */
-export function programArguments({ bin, domain, authtoken, port, fixedPublicUrl } = {}) {
+export function programArguments({ bin, domain, authtoken, port, fixedPublicUrl, command = 'tunnel' } = {}) {
   const extra = [];
   if (bin) extra.push('--bin', String(bin));
   if (domain) extra.push('--domain', String(domain));
@@ -113,8 +113,8 @@ export function programArguments({ bin, domain, authtoken, port, fixedPublicUrl 
   if (port) extra.push('--port', String(port));
   if (fixedPublicUrl) extra.push('--public-url', String(fixedPublicUrl));
   const helper = agentPath();
-  if (helper) return [helper, stableNode(), cliEntry(), 'tunnel', ...extra];
-  return [runnerPath(), 'tunnel', ...extra];
+  if (helper) return [helper, stableNode(), cliEntry(), String(command), ...(command === 'relay' ? [] : extra)];
+  return [runnerPath(), String(command), ...(command === 'relay' ? [] : extra)];
 }
 
 function xml(value) {

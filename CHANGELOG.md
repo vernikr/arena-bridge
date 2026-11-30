@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## 0.21.3
+
+### Added
+- GitHub Issues relay for outbound-only device connectivity without a VPS or tunnel. A local device polls a dedicated private mailbox, validates allowed GitHub authors and request envelopes, executes requests once, and posts results as issue comments.
+- Added relay CLI/service mode, setup documentation, and mocked API tests.
+
+### Notes
+- The remote agent must have access to the private mailbox repository and use the documented issue/comment protocol. GitHub Issues is polled; it does not push to the Mac or provide a public HTTP/MCP endpoint.
+
+
 ## 0.21.2
 
 ### Added

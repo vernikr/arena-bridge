@@ -33,6 +33,7 @@ try {
   xml = fs.readFileSync(r.plist, 'utf8');
   assert.ok(xml.includes('Arena &amp; Bridge.app'));
   assert.deepEqual(m.programArguments(options).slice(3), ['tunnel', '--bin', 'ngrok', '--domain', options.domain, '--port', '9999', '--public-url', options.fixedPublicUrl]);
+  assert.deepEqual(m.programArguments({ command: 'relay' }).slice(3), ['relay']);
   const log = fs.readFileSync(calls, 'utf8').trim().split('\n').map(JSON.parse);
   assert.equal(log.length, 2);
   assert.ok(log.every(a => a[0] === 'submit'), 'installer must not stop its own parent');
