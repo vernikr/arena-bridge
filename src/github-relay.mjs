@@ -7,6 +7,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const REQUEST_PREFIX = '[arena-bridge]';
 const MAX_PAGES = 10;
 const MAX_COMMENT_BYTES = 60_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 
 function repoParts(repository) {
   const match = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/.exec(String(repository || '').trim());
@@ -35,37 +36,82 @@ function requestHeaders(token, json = false) {
   };
 }
 
-export function createGitHubClient({ token, fetchImpl = fetch, sleepImpl = sleep } = {}) {
+function emit(log, message) {
+  try { log(message); } catch {}
+}
+
+function requestLabel(url, method) {
+  const parsed = new URL(url);
+  return `${method} ${parsed.pathname}${parsed.search}`;
+}
+
+export function createGitHubClient({
+  token,
+  fetchImpl = fetch,
+  sleepImpl = sleep,
+  log = console.log,
+  requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+} = {}) {
   if (!token) throw new Error('githubRelay.token is required');
+  const timeoutMs = Math.max(100, Math.min(120_000, Number(requestTimeoutMs) || DEFAULT_REQUEST_TIMEOUT_MS));
+
   async function request(url, { method = 'GET', body, retries = 3 } = {}) {
+    const label = requestLabel(url, method);
     let lastError;
     for (let attempt = 0; attempt <= retries; attempt++) {
-      try {
+      const controller = new AbortController();
+      const startedAt = Date.now();
+      let timeout;
+      emit(log, `[github-relay] request start method=${method} path=${label.replace(method + ' ', '')} attempt=${attempt + 1}/${retries + 1} timeout_ms=${timeoutMs}`);
+      const operation = (async () => {
         const response = await fetchImpl(url, {
           method,
           headers: requestHeaders(token, body !== undefined),
+          signal: controller.signal,
           ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
         });
-        if (response.ok) {
-          if (response.status === 204) return null;
-          return response.json();
+        if (!response.ok) {
+          const detail = (await response.text()).slice(0, 500);
+          const error = new Error(`GitHub API ${response.status}: ${detail}`);
+          error.status = response.status;
+          error.retryAfterMs = Number(response.headers?.get?.('retry-after')) * 1000;
+          throw error;
         }
-        const detail = (await response.text()).slice(0, 500);
-        const error = new Error(`GitHub API ${response.status}: ${detail}`);
-        error.status = response.status;
-        if (![429, 500, 502, 503, 504].includes(response.status) || attempt === retries) throw error;
-        const retryAfter = Number(response.headers.get('retry-after')) * 1000;
-        await sleepImpl(retryAfter > 0 ? Math.min(retryAfter, 60_000) : 1000 * (attempt + 1));
-        lastError = error;
+        if (response.status === 204) return null;
+        return response.json();
+      })();
+      const timedOut = new Promise((_, reject) => {
+        timeout = setTimeout(() => {
+          controller.abort();
+          const error = new Error(`GitHub request timed out after ${timeoutMs}ms: ${label}`);
+          error.code = 'ETIMEDOUT';
+          reject(error);
+        }, timeoutMs);
+      });
+
+      try {
+        const result = await Promise.race([operation, timedOut]);
+        emit(log, `[github-relay] request completed method=${method} path=${label.replace(method + ' ', '')} status=ok duration_ms=${Date.now() - startedAt}`);
+        return result;
       } catch (error) {
         lastError = error;
-        if (error.status && ![429, 500, 502, 503, 504].includes(error.status)) throw error;
-        if (attempt === retries) throw error;
-        await sleepImpl(1000 * (attempt + 1));
+        const retryable = error.code === 'ETIMEDOUT'
+          || !error.status
+          || [429, 500, 502, 503, 504].includes(error.status);
+        const duration = Date.now() - startedAt;
+        emit(log, `[github-relay] request failed method=${method} path=${label.replace(method + ' ', '')} duration_ms=${duration} ${error.code === 'ETIMEDOUT' ? `timeout_ms=${timeoutMs}` : error.status ? `status=${error.status}` : 'network_error=true'} error=${error.message}`);
+        if (!retryable || attempt === retries) throw error;
+        const retryAfter = Number(error.retryAfterMs) || 0;
+        const delay = retryAfter > 0 ? Math.min(retryAfter, 60_000) : 1000 * (attempt + 1);
+        emit(log, `[github-relay] request retry scheduled next_attempt=${attempt + 2}/${retries + 1} delay_ms=${delay}`);
+        await sleepImpl(delay);
+      } finally {
+        clearTimeout(timeout);
       }
     }
     throw lastError;
   }
+
   return {
     request,
     async listOpenIssues(repository) {
@@ -143,28 +189,38 @@ function validateRequest(issue, cfg) {
   return { request };
 }
 
-export function runGitHubRelay(cfg, engine, { log = console.log, fetchImpl = fetch, sleepImpl = sleep } = {}) {
+export function runGitHubRelay(cfg, engine, {
+  log = console.log,
+  fetchImpl = fetch,
+  sleepImpl = sleep,
+  requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+} = {}) {
   const relay = cfg.githubRelay || {};
   const repository = relay.repository;
-  const client = createGitHubClient({ token: relay.token, fetchImpl, sleepImpl });
+  const client = createGitHubClient({ token: relay.token, fetchImpl, sleepImpl, log, requestTimeoutMs });
   repoParts(repository);
   if (!Array.isArray(relay.allowedActors) || !relay.allowedActors.length) {
     throw new Error('githubRelay.allowedActors must contain at least one GitHub login or numeric user ID');
   }
   const pollMs = Math.max(5000, Math.min(60_000, Number(relay.pollIntervalMs) || 10_000));
   let stopped = false;
+  let pollNumber = 0;
   let state = readState();
   const device = cfg.device;
 
   async function processIssue(issue) {
     const id = String(issue.number);
     const prior = state[id];
+    const issueStartedAt = Date.now();
+    emit(log, `[github-relay] issue start number=${id} title=${JSON.stringify(issue.title || '')} prior_state=${prior?.status || 'new'}`);
     const comments = await client.listComments(repository, issue.number);
     const hasResult = comments.some((comment) => comment.body?.includes('<!-- arena-bridge:result -->'));
+    emit(log, `[github-relay] issue comments loaded number=${id} count=${comments.length} has_result=${hasResult}`);
     if (hasResult) {
       state[id] = { status: 'completed', updatedAt: new Date().toISOString() };
       writeState(state);
       await client.closeIssue(repository, issue.number);
+      emit(log, `[github-relay] issue reconciled number=${id} status=completed duration_ms=${Date.now() - issueStartedAt}`);
       return;
     }
     if (prior) {
@@ -174,6 +230,9 @@ export function runGitHubRelay(cfg, engine, { log = console.log, fetchImpl = fet
         state[id] = { status: 'interrupted', updatedAt: new Date().toISOString() };
         writeState(state);
         await client.closeIssue(repository, issue.number);
+        emit(log, `[github-relay] issue interrupted number=${id} reason=claimed_before_restart`);
+      } else {
+        emit(log, `[github-relay] issue skipped number=${id} reason=already_recorded state=${prior.status}`);
       }
       return;
     }
@@ -184,6 +243,7 @@ export function runGitHubRelay(cfg, engine, { log = console.log, fetchImpl = fet
       state[id] = { status: 'rejected', reason: checked.error, updatedAt: new Date().toISOString() };
       writeState(state);
       await client.closeIssue(repository, issue.number);
+      emit(log, `[github-relay] issue rejected number=${id} reason=${JSON.stringify(checked.error)}`);
       return;
     }
     const request = checked.request;
@@ -194,12 +254,13 @@ export function runGitHubRelay(cfg, engine, { log = console.log, fetchImpl = fet
       state[id] = { status: 'rejected', requestId: request.request_id, reason, updatedAt: new Date().toISOString() };
       writeState(state);
       await client.closeIssue(repository, issue.number);
+      emit(log, `[github-relay] issue rejected number=${id} reason=duplicate_request_id`);
       return;
     }
     state[id] = { status: 'claimed', requestId: request.request_id, updatedAt: new Date().toISOString() };
     writeState(state);
     await client.comment(repository, issue.number, `<!-- arena-bridge:claimed -->\n\nRequest ${request.request_id} claimed by ${device} at ${new Date().toISOString()}.`);
-    log(`[github-relay] executing issue #${issue.number} (${request.tool})`);
+    emit(log, `[github-relay] executing issue #${issue.number} (${request.tool})`);
 
     let result;
     try {
@@ -215,24 +276,41 @@ export function runGitHubRelay(cfg, engine, { log = console.log, fetchImpl = fet
     state[id] = { status: 'completed', requestId: request.request_id, updatedAt: new Date().toISOString() };
     writeState(state);
     await client.closeIssue(repository, issue.number);
-    log(`[github-relay] completed issue #${issue.number}`);
+    emit(log, `[github-relay] completed issue #${issue.number} duration_ms=${Date.now() - issueStartedAt}`);
   }
 
   async function poll() {
+    const number = ++pollNumber;
+    const startedAt = Date.now();
+    emit(log, `[github-relay] poll start number=${number} repository=${repository}`);
     const issues = await client.listOpenIssues(repository);
+    emit(log, `[github-relay] poll discovery completed number=${number} relay_issues=${issues.length} issue_numbers=${issues.map((issue) => issue.number).join(',') || 'none'} duration_ms=${Date.now() - startedAt}`);
     for (const issue of issues) {
       if (stopped) break;
-      await processIssue(issue);
+      try {
+        await processIssue(issue);
+      } catch (error) {
+        emit(log, `[github-relay] issue processing failed number=${issue.number} duration_ms=${Date.now() - startedAt} error=${error.message}`);
+      }
     }
+    emit(log, `[github-relay] poll completed number=${number} duration_ms=${Date.now() - startedAt} stopped=${stopped}`);
   }
 
-  log(`[github-relay] polling ${repository} every ${pollMs / 1000}s as ${device}`);
+  emit(log, `[github-relay] started repository=${repository} device=${device} poll_interval_ms=${pollMs} request_timeout_ms=${Math.max(100, Math.min(120_000, Number(requestTimeoutMs) || DEFAULT_REQUEST_TIMEOUT_MS))} retries=3`);
   const done = (async () => {
     while (!stopped) {
-      try { await poll(); }
-      catch (error) { log(`[github-relay] poll failed: ${error.message}`); }
-      if (!stopped) await sleepImpl(pollMs);
+      const startedAt = Date.now();
+      try {
+        await poll();
+      } catch (error) {
+        emit(log, `[github-relay] poll failed duration_ms=${Date.now() - startedAt} error=${error.message} next_poll_in_ms=${pollMs}`);
+      }
+      if (!stopped) {
+        emit(log, `[github-relay] next poll scheduled delay_ms=${pollMs}`);
+        await sleepImpl(pollMs);
+      }
     }
+    emit(log, '[github-relay] stopped');
   })();
   return { stop: () => { stopped = true; }, done };
 }

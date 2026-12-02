@@ -23,7 +23,7 @@ test('GitHub client lists relay issues and excludes pull requests', async () => 
       ],
     };
   };
-  const client = createGitHubClient({ token: 'test-token', fetchImpl });
+  const client = createGitHubClient({ token: 'test-token', fetchImpl, log: () => {} });
   const issues = await client.listOpenIssues('owner/mailbox');
   assert.deepEqual(issues.map((issue) => issue.number), [1]);
   assert.match(urls[0], /repos\/owner\/mailbox\/issues/);
@@ -124,3 +124,51 @@ test('relay rejects requests from actors outside the allowlist', async () => {
 });
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+
+test('GitHub client aborts timed-out requests and records timing diagnostics', async () => {
+  const logs = [];
+  const client = createGitHubClient({
+    token: 'test-token',
+    requestTimeoutMs: 100,
+    log: (message) => logs.push(message),
+    fetchImpl: async (_url, { signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('aborted by signal')), { once: true });
+    }),
+  });
+  await assert.rejects(
+    client.request('https://api.github.com/repos/owner/mailbox/issues', { retries: 0 }),
+    (error) => error.code === 'ETIMEDOUT' && /100ms/.test(error.message),
+  );
+  assert.ok(logs.some((line) => line.includes('request start') && line.includes('timeout_ms=100')));
+  assert.ok(logs.some((line) => line.includes('request failed') && line.includes('timeout_ms=100')));
+});
+
+test('GitHub client retries transient HTTP failures and logs the recovery', async () => {
+  const logs = [];
+  const delays = [];
+  let calls = 0;
+  const client = createGitHubClient({
+    token: 'test-token',
+    log: (message) => logs.push(message),
+    sleepImpl: async (ms) => delays.push(ms),
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 1) {
+        return {
+          ok: false,
+          status: 503,
+          headers: { get: (name) => name === 'retry-after' ? '0.002' : null },
+          text: async () => 'temporarily unavailable',
+        };
+      }
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ ok: true }) };
+    },
+  });
+  assert.deepEqual(await client.request('https://api.github.com/repos/owner/mailbox'), { ok: true });
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [2]);
+  assert.ok(logs.some((line) => line.includes('status=503')));
+  assert.ok(logs.some((line) => line.includes('request retry scheduled')));
+  assert.ok(logs.some((line) => line.includes('request completed')));
+});

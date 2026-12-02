@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## 0.21.4
+
+### Fixed
+- GitHub Relay API requests now have a bounded 15-second timeout, abort timed-out requests, and retry transient failures with bounded backoff.
+- Relay diagnostics now include request timing/status, retry details, poll discovery, and per-issue processing outcomes.
+
 ## 0.21.3
 
 ### Added

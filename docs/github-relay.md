@@ -4,6 +4,8 @@ GitHub Relay lets a local Arena Bridge device receive remote tool requests throu
 
 GitHub does not push directly to the Mac. The Mac polls the GitHub REST API (10 seconds by default; configurable from 5 to 60 seconds). GitHub's Issues API has no long-poll endpoint, so this transport has polling latency and consumes API quota.
 
+Each GitHub API request has a 15-second client-side timeout. A timed-out request is aborted and retried up to three times with bounded backoff. The next polling cycle starts after the current cycle finishes, so a slow or unavailable API cannot leave a request waiting indefinitely.
+
 ## Requirements
 
 - A dedicated **private** GitHub repository used only as the mailbox. Do not use the public Arena Bridge source repository: requests and results can contain private machine data.
@@ -54,6 +56,23 @@ The remote agent creates an issue in the private mailbox repository. The title m
 Use `device: "*"` only when the request is intentionally valid for any connected device. The issue author must match the configured allowlist. The device posts a claim comment, executes the tool, posts a result comment containing `type: "result"`, and closes the issue.
 
 The remote agent reads the result from the issue comments. Rejected requests receive a comment explaining why.
+
+## Diagnostics
+
+Relay diagnostics are written to the normal service log. They include:
+
+- Each API request's method, endpoint, attempt number, configured timeout, result status, and elapsed time.
+- Timeout and network failures, retry scheduling, and retry delay.
+- Poll-cycle start, issue discovery count and IDs, duration, and next scheduled poll.
+- Per-issue processing, comment discovery, execution, completion, rejection, interruption, and failures.
+
+View the latest entries with:
+
+```sh
+arena-bridge service logs -n 100
+```
+
+Request bodies, authorization headers, and the configured GitHub token are never included in these diagnostics.
 
 ## Delivery semantics and limitations
 
