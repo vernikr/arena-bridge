@@ -94,6 +94,7 @@ export function createGitHubClient({
         emit(log, `[github-relay] request completed method=${method} path=${label.replace(method + ' ', '')} status=ok duration_ms=${Date.now() - startedAt}`);
         return result;
       } catch (error) {
+        clearTimeout(timeout);
         lastError = error;
         const retryable = error.code === 'ETIMEDOUT'
           || !error.status
@@ -287,10 +288,11 @@ export function runGitHubRelay(cfg, engine, {
     emit(log, `[github-relay] poll discovery completed number=${number} relay_issues=${issues.length} issue_numbers=${issues.map((issue) => issue.number).join(',') || 'none'} duration_ms=${Date.now() - startedAt}`);
     for (const issue of issues) {
       if (stopped) break;
+      const issueStartedAt = Date.now();
       try {
         await processIssue(issue);
       } catch (error) {
-        emit(log, `[github-relay] issue processing failed number=${issue.number} duration_ms=${Date.now() - startedAt} error=${error.message}`);
+        emit(log, `[github-relay] issue processing failed number=${issue.number} duration_ms=${Date.now() - issueStartedAt} error=${error.message}`);
       }
     }
     emit(log, `[github-relay] poll completed number=${number} duration_ms=${Date.now() - startedAt} stopped=${stopped}`);
