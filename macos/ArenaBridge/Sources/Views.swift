@@ -265,9 +265,9 @@ struct ActionsCard: View {
                     Label("Setup…", systemImage: "gearshape")
                 }
                 Button {
-                    model.copyPrompt()
+                    model.savePrompt()
                 } label: {
-                    Label(model.githubRelayEnabled ? "Copy GitHub agent instructions" : "Copy the agent prompt", systemImage: "doc.on.doc")
+                    Label(model.githubRelayEnabled ? "Save GitHub agent instructions…" : "Save agent instructions…", systemImage: "square.and.arrow.down")
                 }
             }
             ForEach(model.missingPermissions) { kind in

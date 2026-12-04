@@ -11,8 +11,8 @@ struct MenuBarView: View {
         }
         .disabled(model.transitioning)
 
-        Button("Copy Prompt") {
-            model.copyPrompt()
+        Button("Save Agent Instructions…") {
+            model.savePrompt()
         }
 
         Divider()

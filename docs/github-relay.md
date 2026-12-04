@@ -35,9 +35,9 @@ The local API remains available on its configured loopback address for the deskt
 
 ## Agent instructions
 
-When GitHub Relay is enabled, `arena-bridge prompt` automatically prints the GitHub workflow instead of the HTTP/API prompt. The macOS app's **Copy GitHub agent instructions** button copies the same text. The prompt includes the configured mailbox and device name, the complete tool catalog with argument schemas, the issue envelope, and the result/rejection/interruption markers. It contains no Arena Bridge HTTP token.
+When GitHub Relay is enabled, `arena-bridge prompt` prints a compact hand-off for the single-file `bridge.py` client. The macOS app's **Save GitHub agent instructions…** action saves the same text as Markdown. It includes the mailbox and device details plus the minimum workflow; it deliberately omits the full tool catalog.
 
-Give that prompt to the cloud agent that has access to the private mailbox repository. The agent creates one issue per tool call, waits for the result comment, and uses the returned result to continue multi-step work.
+Give the cloud agent both the saved Markdown instructions and `bridge.py`. The client contains the mailbox configuration, GitHub token, and current tool schemas. It prints only the requested tool schema with `python3 bridge.py schema TOOL_NAME`, creates and polls mailbox issues, parses results, and can download screenshot attachments. No separate prompt or tools dump is required. The client uses only Python 3 standard-library modules.
 
 ## Submit a request
 

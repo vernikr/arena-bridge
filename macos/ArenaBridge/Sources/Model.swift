@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 import Combine
 
 /// Everything the window shows, and every action it can take.
@@ -494,17 +495,29 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Put the prompt for the agent on the clipboard.
-    func copyPrompt() {
+    /// Save the current agent instructions to a Markdown file.
+    func savePrompt() {
         Task {
             let result = await bridge.callText("prompt")
-            if result.0 == 200, !result.1.isEmpty {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(result.1, forType: .string)
-                notice = "The agent prompt is copied."
+            guard result.0 == 200, !result.1.isEmpty else {
+                failure = "The agent instructions are not available."
+                return
+            }
+
+            let panel = NSSavePanel()
+            panel.title = "Save agent instructions"
+            panel.nameFieldStringValue = "arena-bridge-agent-instructions.md"
+            panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
+            panel.canCreateDirectories = true
+            panel.isExtensionHidden = false
+            guard panel.runModal() == .OK, let destination = panel.url else { return }
+
+            do {
+                try result.1.write(to: destination, atomically: true, encoding: .utf8)
+                notice = "Agent instructions saved to \(destination.lastPathComponent)."
                 failure = nil
-            } else {
-                failure = "The prompt is not available."
+            } catch {
+                failure = "Could not save the agent instructions: \(error.localizedDescription)"
             }
         }
     }

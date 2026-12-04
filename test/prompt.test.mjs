@@ -10,7 +10,7 @@ const catalog = [
   },
 ];
 
-test('GitHub Relay prompt uses the Issues mailbox and embeds tool schemas without HTTP credentials', () => {
+test('GitHub Relay prompt gives compact bridge.py instructions without dumping schemas or HTTP credentials', () => {
   const cfg = {
     device: 'Romans-MacBook-Pro.local',
     host: '127.0.0.1',
@@ -31,13 +31,14 @@ test('GitHub Relay prompt uses the Issues mailbox and embeds tool schemas withou
   assert.match(prompt, /Allowed issue authors: vernikr-personal/);
   assert.match(prompt, /every 15 seconds/);
   assert.match(prompt, /arena-bridge\/v1/);
-  assert.match(prompt, /arena-bridge:result/);
-  assert.match(prompt, /arena-bridge:rejected/);
-  assert.match(prompt, /arena-bridge:interrupted/);
-  assert.match(prompt, /chrome_screenshot.*mac_see.*GitHub image attachment/s);
+  assert.match(prompt, /python3 bridge\.py schema TOOL_NAME/);
+  assert.match(prompt, /python3 bridge\.py call TOOL_NAME/);
+  assert.match(prompt, /python3 bridge\.py download ISSUE_NUMBER/);
+  assert.match(prompt, /chrome_screenshot.*mac_see.*automatically attach screenshots/s);
   assert.match(prompt, /screenshot_url/);
-  assert.match(prompt, /visually inspect/);
-  assert.match(prompt, /"name": "sysinfo"/);
+  assert.match(prompt, /visual review is useful/);
+  assert.doesNotMatch(prompt, /"name": "sysinfo"/);
+  assert.doesNotMatch(prompt, /arena-bridge:(?:result|rejected|interrupted)/);
   assert.doesNotMatch(prompt, /must-not-appear-in-relay-prompt/);
   assert.doesNotMatch(prompt, /Authorization: Bearer/);
   assert.doesNotMatch(prompt, /https?:\/\//);
