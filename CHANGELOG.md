@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## 0.21.5
+
+### Added
+- GitHub Relay automatically attaches browser and desktop screenshots to the originating issue and returns the hosted image URL to the agent.
+- Added screenshot upload diagnostics, size limits, iterative UI-review instructions, and regression tests.
+
+### Fixed
+- Relay comment lookup now checks the newest comments first, so screenshot URLs remain discoverable on long-running review issues.
+
 ## 0.21.4
 
 ### Fixed

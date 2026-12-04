@@ -34,6 +34,9 @@ test('GitHub Relay prompt uses the Issues mailbox and embeds tool schemas withou
   assert.match(prompt, /arena-bridge:result/);
   assert.match(prompt, /arena-bridge:rejected/);
   assert.match(prompt, /arena-bridge:interrupted/);
+  assert.match(prompt, /chrome_screenshot.*mac_see.*GitHub image attachment/s);
+  assert.match(prompt, /screenshot_url/);
+  assert.match(prompt, /visually inspect/);
   assert.match(prompt, /"name": "sysinfo"/);
   assert.doesNotMatch(prompt, /must-not-appear-in-relay-prompt/);
   assert.doesNotMatch(prompt, /Authorization: Bearer/);

@@ -1015,8 +1015,8 @@ export class BrowserManager {
       {
         name: 'chrome_screenshot',
         description:
-          'Capture a PNG screenshot of a tab. If "path" is given, the image is saved there (at the requested path) ' +
-          'and the file can be read afterwards; otherwise the PNG is returned as base64.',
+          'Capture a PNG screenshot of a tab. If "path" is given, save it there; otherwise return PNG data. ' +
+          'Through GitHub Relay, the PNG is automatically attached to the request issue and the result includes screenshot_url.',
         approval: false,
         schema: S(
           {

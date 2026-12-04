@@ -10,6 +10,7 @@ Each GitHub API request has a 15-second client-side timeout. A timed-out request
 
 - A dedicated **private** GitHub repository used only as the mailbox. Do not use the public Arena Bridge source repository: requests and results can contain private machine data.
 - A GitHub API token configured on the Mac with permission to read and write issues in the mailbox repository.
+- GitHub CLI (`gh`) available on the Mac for uploading screenshot attachments. MacPorts installs at `/opt/local/bin/gh`, which the relay checks explicitly.
 - The remote agent must be able to create issues and read issue comments in that private repository.
 - At least one allowed GitHub login or numeric user ID.
 
@@ -56,6 +57,12 @@ The remote agent creates an issue in the private mailbox repository. The title m
 Use `device: "*"` only when the request is intentionally valid for any connected device. The issue author must match the configured allowlist. The device posts a claim comment, executes the tool, posts a result comment containing `type: "result"`, and closes the issue.
 
 The remote agent reads the result from the issue comments. Rejected requests receive a comment explaining why.
+
+### Screenshot attachments
+
+When a `chrome_screenshot` or `mac_see` request succeeds, the relay uploads its PNG to the same issue using GitHub CLI's supported issue-comment attachment flow. GitHub stores the image as a hosted attachment; it is not committed to the mailbox repository. The relay adds a dedicated screenshot comment and includes `screenshot_url`, `screenshot_comment_url`, and `screenshot_bytes` in the JSON result. The agent should open the image and inspect it visually before continuing the review.
+
+`chrome_screenshot` captures the current browser tab viewport by default; pass `full_page: true` for a full-document capture. `mac_see` captures the desktop and is useful for native dialogs or browser chrome. Each screenshot call creates its own attachment comment on that request's issue, so successive review snapshots remain grouped with the corresponding request. The relay enforces GitHub's 10 MiB per-image attachment limit. Upload failures are reported as `screenshot_upload` in the result; the tool's local screenshot artifact remains available for diagnostics.
 
 ## Diagnostics
 

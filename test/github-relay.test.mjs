@@ -172,3 +172,61 @@ test('GitHub client retries transient HTTP failures and logs the recovery', asyn
   assert.ok(logs.some((line) => line.includes('request retry scheduled')));
   assert.ok(logs.some((line) => line.includes('request completed')));
 });
+
+
+test('relay attaches browser screenshots and includes the image URL in the result', async () => {
+  const comments = [];
+  let uploaded = false;
+  const issue = {
+    number: 19,
+    title: '[arena-bridge] screenshot',
+    user: { login: 'allowed-agent', id: 42 },
+    body: JSON.stringify({
+      protocol: 'arena-bridge/v1', request_id: 'request-shot', device: 'test-mac',
+      tool: 'chrome_screenshot', args: {}, expires_at: new Date(Date.now() + 60_000).toISOString(),
+    }),
+  };
+  const fetchImpl = async (url, options = {}) => {
+    const method = options.method || 'GET';
+    if (String(url).includes('/issues?')) return { ok: true, status: 200, headers: { get: () => null }, json: async () => [issue] };
+    if (String(url).includes('/comments') && method === 'GET') {
+      const items = uploaded ? [{
+        id: 77,
+        html_url: 'https://github.com/owner/mailbox/issues/19#issuecomment-77',
+        body: '<!-- arena-bridge:screenshot issue=19 -->\\n![Browser UI screenshot](https://github.com/user-attachments/assets/shot-19)',
+      }] : [];
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => items };
+    }
+    if (String(url).includes('/comments') && method === 'POST') {
+      comments.push(JSON.parse(options.body).body);
+      return { ok: true, status: 201, headers: { get: () => null }, json: async () => ({ id: comments.length }) };
+    }
+    if (String(url).endsWith('/issues/19') && method === 'PATCH') return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ state: 'closed' }) };
+    throw new Error('Unexpected request: ' + method + ' ' + url);
+  };
+  let relay;
+  let uploadedArgs;
+  const engine = { call: async () => ({ ok: true, tab_id: 'tab-1', image_base64: Buffer.from('png-data').toString('base64'), bytes: 7 }) };
+  relay = runGitHubRelay({
+    device: 'test-mac',
+    githubRelay: { repository: 'owner/mailbox', token: 'relay-token', allowedActors: ['allowed-agent'], pollIntervalMs: 5000 },
+  }, engine, {
+    fetchImpl,
+    log: () => {},
+    uploadScreenshotImpl: async (args) => {
+      uploaded = true;
+      uploadedArgs = args;
+      return { bytes: 7 };
+    },
+    sleepImpl: async () => relay.stop(),
+  });
+  await relay.done;
+  assert.equal(uploadedArgs.repository, 'owner/mailbox');
+  assert.equal(uploadedArgs.issueNumber, 19);
+  assert.equal(uploadedArgs.token, 'relay-token');
+  assert.deepEqual(uploadedArgs.buffer, Buffer.from('png-data'));
+  const resultComment = comments.find((body) => body.includes('arena-bridge:result'));
+  assert.match(resultComment, /https:\/\/github\.com\/user-attachments\/assets\/shot-19/);
+  assert.doesNotMatch(resultComment, /image_base64/);
+  assert.ok(comments.at(-1).includes('arena-bridge:result'));
+});

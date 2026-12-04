@@ -254,7 +254,7 @@ export function macTools(cfg = {}) {
     {
       name: 'mac_see',
       description:
-        'Look at the screen: capture a screenshot (optionally of one app window) and list the clickable elements with their ids. Read-only.',
+        'Look at the screen: capture a screenshot (optionally of one app window) and list the clickable elements with their ids. Read-only. Through GitHub Relay, the screenshot is attached to the request issue and its URL is included in the result.',
       approval: false,
       schema: S(
         {

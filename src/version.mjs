@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = "0.21.4";
+export const VERSION = "0.21.5";
 
 export function getVersion() {
   try {

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { CONFIG_DIR } from './config.mjs';
+import { findScreenshotAttachment, uploadIssueScreenshot } from './github-attachments.mjs';
 
 const API = 'https://api.github.com';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -127,7 +128,7 @@ export function createGitHubClient({
     },
     async listComments(repository, issueNumber) {
       const [owner, repo] = repoParts(repository);
-      return request(`${API}/repos/${owner}/${repo}/issues/${issueNumber}/comments?per_page=100`);
+      return request(`${API}/repos/${owner}/${repo}/issues/${issueNumber}/comments?per_page=100&sort=created&direction=desc`);
     },
     async comment(repository, issueNumber, body) {
       const [owner, repo] = repoParts(repository);
@@ -195,6 +196,7 @@ export function runGitHubRelay(cfg, engine, {
   fetchImpl = fetch,
   sleepImpl = sleep,
   requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+  uploadScreenshotImpl = uploadIssueScreenshot,
 } = {}) {
   const relay = cfg.githubRelay || {};
   const repository = relay.repository;
@@ -271,6 +273,34 @@ export function runGitHubRelay(cfg, engine, {
       });
     } catch (error) {
       result = { ok: false, error: error.message };
+    }
+
+    if (result?.ok && ['chrome_screenshot', 'mac_see'].includes(request.tool)) {
+      const marker = `<!-- arena-bridge:screenshot issue=${issue.number} -->`;
+      const image = request.tool === 'chrome_screenshot' && result.image_base64
+        ? { buffer: Buffer.from(result.image_base64, 'base64') }
+        : { filePath: result.path };
+      delete result.image_base64;
+      try {
+        const uploaded = await uploadScreenshotImpl({
+          repository,
+          issueNumber: issue.number,
+          token: relay.token,
+          marker,
+          ...image,
+          log,
+        });
+        const comments = await client.listComments(repository, issue.number);
+        const attachment = findScreenshotAttachment(comments, marker);
+        if (!attachment?.url) throw new Error('GitHub accepted the screenshot comment, but its attachment URL was not found');
+        result.screenshot_url = attachment.url;
+        result.screenshot_comment_url = attachment.comment_url;
+        result.screenshot_bytes = uploaded?.bytes;
+        emit(log, `[github-relay] screenshot published issue=${issue.number} bytes=${uploaded?.bytes || 0}`);
+      } catch (error) {
+        result.screenshot_upload = { ok: false, error: error.message };
+        emit(log, `[github-relay] screenshot publication failed issue=${issue.number} error=${error.message}`);
+      }
     }
 
     await client.comment(repository, issue.number, resultComment(result, request.request_id, device));

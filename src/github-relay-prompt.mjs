@@ -55,6 +55,8 @@ After creating an issue, retain its number and URL. Check its comments periodica
 - \`<!-- arena-bridge:interrupted -->\` — the Mac restarted after claiming the request. The outcome is unknown. Inspect the machine's state before deciding whether to submit a new request.
 
 A \`<!-- arena-bridge:claimed -->\` comment means execution has started; keep waiting.
+- \`chrome_screenshot\` and \`mac_see\` automatically upload their PNG to the same issue as a GitHub image attachment. The result JSON includes \`screenshot_url\` and \`screenshot_comment_url\`. Open and visually inspect the attached image before continuing the UI review; do not ask the Mac to return or decode Base64.
+- For iterative website review, take a fresh \`chrome_screenshot\` after each meaningful UI state change. Use \`full_page: true\` when the whole document matters; otherwise capture the current viewport. \`mac_see\` captures the Mac desktop and is useful for native dialogs or browser chrome.
 The issue being closed is not by itself proof of success. Always inspect the terminal comment.
 If the issue remains open without a terminal comment past its expiry, report a timeout and inspect the issue before retrying. Never create duplicate requests automatically.
 
