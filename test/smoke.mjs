@@ -170,6 +170,34 @@ await test('GET /prompt contains the base url and the token', async () => {
   assert.ok(text.includes(loaded.token));
 });
 
+await test('GET /agent-script generates a self-contained Python client from current relay config and tool catalog', async () => {
+  saveConfig({
+    ...loaded,
+    githubRelay: {
+      enabled: true,
+      repository: 'owner/private-mailbox',
+      token: 'test-github-token',
+      allowedActors: ['owner'],
+      pollIntervalMs: 12000,
+    },
+  });
+  const r = await fetch(`${base}/agent-script`, { headers: auth });
+  assert.equal(r.status, 200);
+  const script = await r.text();
+  assert.ok(script.startsWith('#!/usr/bin/env python3'));
+  assert.ok(script.includes("REPOSITORY = \"owner/private-mailbox\""));
+  assert.ok(script.includes("DEVICE = \"testbox\""));
+  assert.ok(script.includes("TOKEN = \"test-github-token\""));
+  assert.ok(script.includes("POLL_SECONDS = 12"));
+  assert.ok(script.includes('bash') && script.includes('chrome_screenshot') && script.includes('inputSchema'));
+  assert.ok(script.includes('viewport_width') && script.includes('viewport_height'));
+  assert.ok(!script.includes('__ARENA_'));
+  const { spawnSync } = await import('node:child_process');
+  const check = spawnSync('python3', ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'], { input: script, encoding: 'utf8' });
+  assert.equal(check.status, 0, check.stderr);
+  saveConfig(loaded);
+});
+
 await test('read_file reads a file inside the root', async () => {
   const r = await fetch(`${base}/call`, {
     method: 'POST',

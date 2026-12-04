@@ -495,26 +495,31 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Save the current agent instructions to a Markdown file.
+    /// Save a self-contained Python client for GitHub Relay, or the regular prompt for HTTP mode.
     func savePrompt() {
         Task {
-            let result = await bridge.callText("prompt")
+            let isRelay = githubRelayEnabled
+            let result = await bridge.callText(isRelay ? "agent-script" : "prompt")
             guard result.0 == 200, !result.1.isEmpty else {
-                failure = "The agent instructions are not available."
+                failure = isRelay
+                    ? "The Python agent client is not available. Check the GitHub Relay configuration."
+                    : "The agent instructions are not available."
                 return
             }
 
             let panel = NSSavePanel()
-            panel.title = "Save agent instructions"
-            panel.nameFieldStringValue = "arena-bridge-agent-instructions.md"
-            panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
+            panel.title = isRelay ? "Save GitHub agent client" : "Save agent instructions"
+            panel.nameFieldStringValue = isRelay ? "bridge.py" : "arena-bridge-agent-instructions.md"
+            panel.allowedContentTypes = [UTType(filenameExtension: isRelay ? "py" : "md") ?? .plainText]
             panel.canCreateDirectories = true
             panel.isExtensionHidden = false
             guard panel.runModal() == .OK, let destination = panel.url else { return }
 
             do {
                 try result.1.write(to: destination, atomically: true, encoding: .utf8)
-                notice = "Agent instructions saved to \(destination.lastPathComponent)."
+                notice = isRelay
+                    ? "Python agent client saved to \(destination.lastPathComponent)."
+                    : "Agent instructions saved to \(destination.lastPathComponent)."
                 failure = nil
             } catch {
                 failure = "Could not save the agent instructions: \(error.localizedDescription)"
@@ -607,7 +612,7 @@ enum PermissionKind: String, Identifiable {
             "Click \"Open \(title) settings\" below. System Settings opens at Privacy & Security → \(paneName).",
             "Click + under the list. If + is grey, click the lock at the bottom left and enter your Mac password.",
             "Press ⌘⇧G, paste the path (click it or the copy icon above to copy it), press Return, then click Open.",
-            "Switch on arena-bridge-agent. The Arena Bridge entry can stay in the list; it does no harm.",
+            "Switch on Arena Bridge. If there are duplicate entries, enable the Arena Bridge app entry.",
             "If macOS asks you to quit Arena Bridge, click Later. Do not click Quit & Reopen yet.",
             "When this permission is done, quit Arena Bridge with ⌘Q, open it again, then click Check again.",
         ]

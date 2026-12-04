@@ -19,6 +19,7 @@ struct BridgeConfig {
     var installed = false
     var githubRelayEnabled = false
     var githubRelayRepository: String? = nil
+    var githubRelayToken: String? = nil
 
     static var home: URL {
         let env = ProcessInfo.processInfo.environment["ARENA_BRIDGE_HOME"]
@@ -27,6 +28,17 @@ struct BridgeConfig {
     }
 
     static var configURL: URL { home.appendingPathComponent("config.json") }
+
+    /// Persist the GitHub Relay token while preserving every other setting.
+    static func saveGitHubRelayToken(_ token: String) throws {
+        var raw = (try? JSONSerialization.jsonObject(with: Data(contentsOf: configURL))) as? [String: Any] ?? [:]
+        var relay = raw["githubRelay"] as? [String: Any] ?? [:]
+        relay["token"] = token.isEmpty ? NSNull() : token
+        raw["githubRelay"] = relay
+        let data = try JSONSerialization.data(withJSONObject: raw, options: [.prettyPrinted, .sortedKeys])
+        try data.write(to: configURL, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: configURL.path)
+    }
 
     static func load() -> BridgeConfig {
         var cfg = BridgeConfig()
@@ -53,6 +65,7 @@ struct BridgeConfig {
         if let relay = raw["githubRelay"] as? [String: Any] {
             cfg.githubRelayEnabled = relay["enabled"] as? Bool ?? false
             cfg.githubRelayRepository = relay["repository"] as? String
+            cfg.githubRelayToken = relay["token"] as? String
         }
         cfg.requireApproval = raw["requireApproval"] as? Bool ?? cfg.requireApproval
         if let tg = raw["telegram"] as? [String: Any] {

@@ -250,7 +250,10 @@ await test('chrome_screenshot saves a PNG at the requested path', async () => {
   process.env.CHROME_PATH = FAKE_CHROME;
   const launch = await engine.call('chrome_launch', { headless: true, port: PORT + 4 });
   const target = path.join(TMP, 'shot.png');
-  const shot = await engine.call('chrome_screenshot', { session_id: launch.session_id, path: target });
+  const shot = await engine.call('chrome_screenshot', {
+    session_id: launch.session_id, path: target,
+    viewport_width: 1536, viewport_height: 864, device_scale_factor: 1,
+  });
   assert.equal(shot.ok, true, JSON.stringify(shot));
   assert.ok(fs.existsSync(target));
   const buf = fs.readFileSync(target);

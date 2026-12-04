@@ -8,7 +8,7 @@ import { permissionStatus } from '../src/mac.mjs';
 function fakeBin(out) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'perm-'));
   const bin = path.join(dir, 'peekaboo');
-  fs.writeFileSync(bin, `#!/bin/sh\ncat <<'EOF'\n${out}\nEOF\n`, { mode: 0o755 });
+  fs.writeFileSync(bin, `#!/bin/sh\ncase "$*" in *--no-remote*) exit 42;; esac\ncat <<'EOF'\n${out}\nEOF\n`, { mode: 0o755 });
   return bin;
 }
 const OK = 'Source: local runtime\nScreen Recording (Required): Granted\nAccessibility (Required): Granted\nEvent Synthesizing (Optional): Not Granted\n';

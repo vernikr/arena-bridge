@@ -33,7 +33,8 @@ Do not create GitHub issues manually, reproduce the relay protocol, dump the ful
 - Treat the user's request as the authority. Avoid unrelated changes.
 - Use absolute paths on the Mac. Respect macOS permissions and tool restrictions.
 - For browser work, prefer DOM/accessibility inspection and semantic actions. Use screenshots when visual review is useful.
-- \`chrome_screenshot\` and \`mac_see\` automatically attach screenshots to the request issue. Open the returned \`screenshot_url\` to inspect them. Use \`download ISSUE_NUMBER\` only when a local copy is needed.
+- Screenshot workflow: launch Chrome once with \`chrome_launch\` and the target URL; then call \`chrome_screenshot\` with the same session/tab and \`viewport_width\` + \`viewport_height\` (for example 1536×864). This sets the exact CSS viewport, including in headless mode. Use \`full_page\` for a separate full-page capture. Do not resize with \`window.resizeTo\`, inspect local Playwright/Chromium installations, or launch a second browser to change viewport size.
+- \`chrome_screenshot\` and \`mac_see\` automatically attach screenshots to the request issue. Open the returned \`screenshot_url\` directly to inspect them. Do not use \`file_get\` for screenshots or download attachments unless a local copy is specifically needed.
 - Never submit credentials or private data as tool arguments unless the user explicitly asks for that operation.
 - Do not claim completion until the result confirms it.
 

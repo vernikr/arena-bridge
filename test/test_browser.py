@@ -247,7 +247,10 @@ def _():
     os.environ["CHROME_PATH"] = str(FAKE_CHROME)
     launch = engine.call("chrome_launch", {"headless": True, "port": PORT + 4})
     target = TMP / "shot.png"
-    shot = engine.call("chrome_screenshot", {"session_id": launch["session_id"], "path": str(target)})
+    shot = engine.call("chrome_screenshot", {
+        "session_id": launch["session_id"], "path": str(target),
+        "viewport_width": 1536, "viewport_height": 864, "device_scale_factor": 1,
+    })
     assert shot["ok"] is True, shot
     assert target.exists()
     assert target.read_bytes()[:1] == b"\x89"

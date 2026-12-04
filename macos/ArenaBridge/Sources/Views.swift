@@ -694,6 +694,7 @@ struct SetupView: View {
     @State private var domain = ""
     @State private var authtoken = ""
     @State private var telegramToken = ""
+    @State private var githubRelayToken = ""
     @State private var telegramChat = ""
     @State private var working = false
     @State private var error: String?
@@ -714,6 +715,12 @@ struct SetupView: View {
                     }
                     TextField("Reserved domain (ngrok)", text: $domain)
                     SecureField("ngrok authtoken", text: $authtoken)
+                }
+                Section("GitHub Relay") {
+                    SecureField("GitHub PAT", text: $githubRelayToken)
+                    Text("Used when saving bridge.py. Restart the bridge after changing it to apply the new token to the running relay.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 Section("Telegram") {
                     SecureField("Bot token", text: $telegramToken)
@@ -739,7 +746,7 @@ struct SetupView: View {
             }
         }
         .padding(18)
-        .frame(width: 520, height: 440)
+        .frame(width: 520, height: 500)
         .onAppear(perform: load)
     }
 
@@ -748,6 +755,7 @@ struct SetupView: View {
         tunnel = config.tunnelBin
         domain = config.tunnelDomain ?? (config.publicUrl?.contains("ngrok") == true ? config.publicUrl! : "")
         telegramChat = config.telegramChats.first ?? ""
+        githubRelayToken = config.githubRelayToken ?? ""
     }
 
     private func apply() {
@@ -775,6 +783,13 @@ struct SetupView: View {
                 working = false
                 return
             }
+        }
+        do {
+            try BridgeConfig.saveGitHubRelayToken(githubRelayToken.trimmingCharacters(in: .whitespacesAndNewlines))
+        } catch {
+            self.error = "Could not save GitHub PAT: \(error.localizedDescription)"
+            working = false
+            return
         }
         // Persist only user settings. Starting/reloading the service is an explicit action
         // in the main window, never a side effect of this Save button.

@@ -37,6 +37,8 @@ test('GitHub Relay prompt gives compact bridge.py instructions without dumping s
   assert.match(prompt, /chrome_screenshot.*mac_see.*automatically attach screenshots/s);
   assert.match(prompt, /screenshot_url/);
   assert.match(prompt, /visual review is useful/);
+  assert.match(prompt, /viewport_width.*viewport_height/s);
+  assert.match(prompt, /Do not resize with/);
   assert.doesNotMatch(prompt, /"name": "sysinfo"/);
   assert.doesNotMatch(prompt, /arena-bridge:(?:result|rejected|interrupted)/);
   assert.doesNotMatch(prompt, /must-not-appear-in-relay-prompt/);

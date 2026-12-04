@@ -122,6 +122,28 @@ export function createDirectServer(cfg, engine, runtime = null) {
         return sendText(res, 200, text);
       }
 
+      if (req.method === 'GET' && p === '/agent-script') {
+        const relay = cfgNow.githubRelay || {};
+        if (!relay.enabled || !relay.repository || !relay.token) {
+          return sendJson(res, 409, { ok: false, error: 'github_relay_not_configured' });
+        }
+        const template = await fsp.readFile(new URL('./bridge-client.py', import.meta.url), 'utf8');
+        const values = {
+          '__ARENA_REPOSITORY__': JSON.stringify(relay.repository),
+          '__ARENA_DEVICE__': JSON.stringify(cfgNow.device),
+          '__ARENA_ALLOWED_ACTORS__': JSON.stringify(relay.allowedActors || []),
+          '__ARENA_POLL_SECONDS__': String(Math.max(1, Math.round((Number(relay.pollIntervalMs) || 10000) / 1000))),
+          '__ARENA_TOKEN__': JSON.stringify(relay.token),
+          '__ARENA_TOOLS_JSON__': JSON.stringify(JSON.stringify(engine.mcpTools())),
+        };
+        let script = template;
+        for (const [marker, value] of Object.entries(values)) script = script.replaceAll(marker, value);
+        if (Object.keys(values).some((marker) => script.includes(marker))) {
+          throw new Error('agent script template contains unresolved configuration markers');
+        }
+        return sendText(res, 200, script, 'text/x-python; charset=utf-8');
+      }
+
       if (req.method === 'GET' && p === '/config') {
         return sendJson(res, 200, {
           ok: true,

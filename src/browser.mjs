@@ -1024,6 +1024,9 @@ export class BrowserManager {
             session_id: { type: 'string' },
             tab_id: { type: 'string' },
             full_page: { type: 'boolean' },
+            viewport_width: { type: 'number', description: 'Set the CSS viewport width before capture (e.g. 1536)' },
+            viewport_height: { type: 'number', description: 'Set the CSS viewport height before capture (e.g. 864)' },
+            device_scale_factor: { type: 'number', description: 'Device scale factor (default 1)' },
           },
           [],
         ),
@@ -1031,6 +1034,14 @@ export class BrowserManager {
         handler: async (args, ctx) => {
           const session = needSession(args, ctx);
           const tab = await this._tab(session, args.tab_id);
+          if (args.viewport_width || args.viewport_height) {
+            const width = Math.max(1, Math.min(16384, Math.round(Number(args.viewport_width) || 1280)));
+            const height = Math.max(1, Math.min(16384, Math.round(Number(args.viewport_height) || 800)));
+            const scale = Math.max(0.1, Math.min(4, Number(args.device_scale_factor) || 1));
+            await session.cdp.send('Emulation.setDeviceMetricsOverride', {
+              width, height, deviceScaleFactor: scale, mobile: false,
+            }, tab.sessionId);
+          }
           const params = { format: 'png' };
           if (args.full_page) {
             const metrics = await session.cdp.send('Page.getLayoutMetrics', {}, tab.sessionId);

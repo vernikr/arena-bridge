@@ -732,6 +732,9 @@ class BrowserManager:
                         "session_id": {"type": "string"},
                         "tab_id": {"type": "string"},
                         "full_page": {"type": "boolean"},
+                        "viewport_width": {"type": "number", "description": "Set CSS viewport width before capture, e.g. 1536"},
+                        "viewport_height": {"type": "number", "description": "Set CSS viewport height before capture, e.g. 864"},
+                        "device_scale_factor": {"type": "number", "description": "Device scale factor (default 1)"},
                     }
                 ),
                 "handler": self._screenshot,
@@ -918,6 +921,13 @@ class BrowserManager:
         if not session:
             raise ValueError("no browser session — call chrome_launch or chrome_attach first")
         tab = self._tab(session, args.get("tab_id"))
+        if args.get("viewport_width") or args.get("viewport_height"):
+            width = max(1, min(16384, round(float(args.get("viewport_width") or 1280))))
+            height = max(1, min(16384, round(float(args.get("viewport_height") or 800))))
+            scale = max(0.1, min(4, float(args.get("device_scale_factor") or 1)))
+            session["cdp"].send("Emulation.setDeviceMetricsOverride", {
+                "width": width, "height": height, "deviceScaleFactor": scale, "mobile": False,
+            }, tab["sessionId"])
         params = {"format": "png"}
         if args.get("full_page"):
             metrics = session["cdp"].send("Page.getLayoutMetrics", {}, tab["sessionId"])

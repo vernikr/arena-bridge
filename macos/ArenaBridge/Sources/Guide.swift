@@ -65,12 +65,12 @@ struct CopyRow: View {
     }
 }
 
-/// Guide for one macOS permission. The path is the helper that runs the screen runtime.
+/// Guide for one macOS permission. Ask users to add the app bundle in System Settings.
 struct PermissionGuideView: View {
     let kind: PermissionKind
     @EnvironmentObject var model: AppModel
 
-    static let helperPath = "/Applications/Arena Bridge.app/Contents/Helpers/arena-bridge-agent"
+    static let appPath = "/Applications/Arena Bridge.app"
 
     private var granted: Bool? { kind == .screen ? model.screenAccess : model.accessibilityAccess }
 
@@ -101,7 +101,7 @@ struct PermissionGuideView: View {
             Text("Path to add in System Settings (click to copy):")
                 .font(.callout)
                 .textSelection(.enabled)
-            CopyRow(text: Self.helperPath)
+            CopyRow(text: Self.appPath)
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(Array(kind.steps.enumerated()), id: \.offset) { index, step in
