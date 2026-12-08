@@ -16,6 +16,7 @@ const { loadConfig, saveConfig, DEFAULTS , CONFIG_DIR } = await import('../src/c
 assert.ok(CONFIG_DIR.startsWith(os.tmpdir()), 'the test must not touch the real configuration');
 const { Engine } = await import('../src/engine.mjs');
 const { CDPClient, browserWsUrl } = await import('../src/cdp.mjs');
+const { chromeLaunchCommand } = await import('../src/browser.mjs');
 const { WebSocketClient } = await import('../src/ws.mjs');
 
 const PORT = 9300 + Math.floor(Math.random() * 200);
@@ -108,6 +109,19 @@ await test('an idle connection survives past the handshake timeout', async () =>
 });
 
 console.log('\n▸ browser tools');
+
+await test('macOS headless Chrome launches hidden through its app bundle', async () => {
+  const bin = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+  const args = ['--headless=new', '--remote-debugging-port=9333'];
+  const hidden = chromeLaunchCommand(bin, args, true, 'darwin');
+  assert.equal(hidden.command, '/usr/bin/open');
+  assert.deepEqual(hidden.args, ['-gjna', '/Applications/Google Chrome.app', '--args', ...args]);
+  const visible = chromeLaunchCommand(bin, args, false, 'darwin');
+  assert.equal(visible.command, bin);
+  assert.deepEqual(visible.args, args);
+  const custom = chromeLaunchCommand(FAKE_CHROME, args, true, 'darwin');
+  assert.equal(custom.command, FAKE_CHROME);
+});
 
 await test('the catalog exposes the chrome_* tools', async () => {
   const names = engine.catalog().map((t) => t.name);

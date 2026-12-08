@@ -51,6 +51,24 @@ export function profilePids(profile) {
   });
 }
 
+async function stopProfile(profile) {
+  if (!profile) return 0;
+  const pids = await profilePids(profile);
+  let stopped = 0;
+  for (const pid of pids) {
+    try { process.kill(pid, 'SIGTERM'); stopped++; } catch { /* already gone */ }
+  }
+  return stopped;
+}
+
+export function chromeLaunchCommand(bin, chromeArgs, headless, platform = process.platform) {
+  const app = path.resolve(bin, '../../../');
+  if (platform === 'darwin' && headless && /\.app$/.test(app)) {
+    return { command: '/usr/bin/open', args: ['-gjna', app, '--args', ...chromeArgs] };
+  }
+  return { command: bin, args: chromeArgs };
+}
+
 /** A free TCP port on localhost, for a CDP endpoint nobody else owns. */
 export function freePort() {
   return new Promise((resolve, reject) => {
@@ -68,7 +86,10 @@ export function freePort() {
  * A visible browser the human opened to log in is never touched.
  */
 export async function cleanupOrphanChromes(sessions = []) {
-  const keep = new Set(sessions.map((s) => s.proc?.pid).filter(Boolean));
+  const keep = new Set();
+  for (const s of sessions) {
+    if (s.profile) for (const pid of await profilePids(s.profile)) keep.add(pid);
+  }
   const managedRoots = [profileDir() + path.sep, path.join(os.homedir(), '.arena-bridge', 'chrome-profile-')];
   return new Promise((resolve) => {
     execFile('ps', ['-Ao', 'pid=,command='], { timeout: 10000 }, (err, stdout) => {
@@ -229,6 +250,7 @@ export class BrowserManager {
       }
       if (oldest) {
         try { oldest.proc?.kill(); } catch {}
+        await stopProfile(oldest.profile);
         this.sessions.delete(oldest.id || oldest.session_id);
       }
     }
@@ -237,6 +259,7 @@ export class BrowserManager {
     for (const [k, s] of this.sessions) {
       if (now - (s.startedAt || now) > 24*3600*1000) {
         try { s.proc?.kill(); } catch {}
+        await stopProfile(s.profile);
         this.sessions.delete(k);
       }
     }
@@ -374,7 +397,8 @@ export class BrowserManager {
     }
     if (args.url) chromeArgs.push(String(args.url));
 
-    const proc = spawn(bin, chromeArgs, { detached: true, stdio: 'ignore' });
+    const launch = chromeLaunchCommand(bin, chromeArgs, headless);
+    const proc = spawn(launch.command, launch.args, { detached: true, stdio: 'ignore' });
     proc.unref();
 
     let wsUrl = null;
@@ -388,11 +412,8 @@ export class BrowserManager {
       }
     }
     if (!wsUrl) {
-      try {
-        proc.kill();
-      } catch {
-        /* ignore */
-      }
+      try { proc.kill(); } catch { /* ignore */ }
+      await stopProfile(profile);
       return { ok: false, error: 'Chrome did not expose a CDP endpoint in time' };
     }
 
@@ -459,11 +480,8 @@ export class BrowserManager {
       } catch {
         /* ignore */
       }
-      try {
-        s.proc?.kill();
-      } catch {
-        /* ignore */
-      }
+      try { s.proc?.kill(); } catch { /* ignore */ }
+      await stopProfile(s.profile);
       this.sessions.delete(s.id);
       stopped.push(s.id);
     }

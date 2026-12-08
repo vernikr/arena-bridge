@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## 0.21.6
+
+### Fixed
+- macOS headless Chrome launches hidden through the app bundle, avoiding a separate Dock icon while preserving CDP access.
+- Managed browser shutdown, timeout cleanup, and session eviction terminate Chrome by its dedicated profile, even when macOS `open` owns the launcher process.
+
 ## 0.21.5
 
 ### Added
