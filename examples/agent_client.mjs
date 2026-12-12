@@ -7,7 +7,7 @@
  *
  *   node agent_client.mjs devices
  *   node agent_client.mjs call bash '{"command":"uname -a"}'
- *   node agent_client.mjs exec "ls -la ~/projects"
+ *   node agent_client.mjs exec "ls -la ~/Downloads/projects"
  */
 const URL = (process.env.ARENA_BRIDGE_URL || 'http://127.0.0.1:8787').replace(/\/+$/, '');
 const TOKEN = process.env.ARENA_BRIDGE_TOKEN || '';

@@ -88,7 +88,7 @@
 - На Mac вы сразу видите ветку `agent/fix-auth` в своём IDE (Cursor / VS Code / Xcode / Fork), смотрите чистый diff и вливаете одной кнопкой.
 
 #### A2. Управление изолированными `git worktree` для агента (`repo_worktree_*`)
-Когда вы сами пишете код в `~/projects/app`, а агент параллельно правит файлы или запускает сборку в той же папке — возникает конфликт индексов, прыгающие ветки и сломанный dev-сервер.
+Когда вы сами пишете код в `~/Downloads/projects/app`, а агент параллельно правит файлы или запускает сборку в той же папке — возникает конфликт индексов, прыгающие ветки и сломанный dev-сервер.
 
 Предлагается инструмент `git_worktree`:
 - `action: "create"` — создаёт лёгкий worktree в `~/.arena-bridge/worktrees/<repo>/<task>` (или рядом с проектом) на базе вашего текущего `HEAD` (опционально копируя локальный uncommitted diff и симлинкуя безопасные кеши/зависимости по конфигу, например `node_modules` при совпадении lock-файла).
@@ -99,10 +99,10 @@
 
 ### Направление B. Реестр проектов и мгновенный «слепок репозитория» (Repo Discovery & Context)
 
-Сейчас агент не знает, где на вашем Mac лежат проекты (`~/projects`, `~/work`, `~/Developer` и т.д.), и тратит первые 5–10 запросов на поиск папки и выяснение состояния репозитория.
+Сейчас агент не знает, где на вашем Mac лежат проекты (`~/Downloads/projects`, `~/work`, `~/Developer` и т.д.), и тратит первые 5–10 запросов на поиск папки и выяснение состояния репозитория.
 
 #### B1. Автоматический каталог репозиториев (`repos_list`)
-- В конфиге задаётся `workspaceDirs: ["~/projects", "~/Developer"]` (или используется существующее поле `roots`, которое сейчас простаивает как legacy!).
+- В конфиге задаётся `workspaceDirs: ["~/Downloads/projects", "~/Developer"]` (или используется существующее поле `roots`, которое сейчас простаивает как legacy!).
 - Инструмент `repos_list` быстро сканирует верхние 1–3 уровня этих директорий на наличие `.git` и возвращает компактный реестр:
   ```json
   {
@@ -169,9 +169,9 @@
 {
   "stop_on_error": true,
   "calls": [
-    { "tool": "read_file", "args": { "path": "~/projects/app/src/a.ts" } },
-    { "tool": "read_file", "args": { "path": "~/projects/app/src/b.ts" } },
-    { "tool": "bash", "args": { "command": "git status -sb", "cwd": "~/projects/app" } }
+    { "tool": "read_file", "args": { "path": "~/Downloads/projects/app/src/a.ts" } },
+    { "tool": "read_file", "args": { "path": "~/Downloads/projects/app/src/b.ts" } },
+    { "tool": "bash", "args": { "command": "git status -sb", "cwd": "~/Downloads/projects/app" } }
   ]
 }
 ```
@@ -189,8 +189,8 @@ curl -fsSL -H "Authorization: Bearer $ARENA_BRIDGE_TOKEN" "$ARENA_BRIDGE_URL/ab"
 ab repos                                  # список локальных репозиториев на Mac
 ab clone my-repo /home/user/webapp        # клонировать репо с Mac в песочницу по Smart HTTP
 ab git my-repo status                     # мгновенный обзор рабочей копии на Mac
-ab read ~/projects/my-repo/src/app.mjs:1-120
-ab exec --cwd ~/projects/my-repo "npm test"
+ab read ~/Downloads/projects/my-repo/src/app.mjs:1-120
+ab exec --cwd ~/Downloads/projects/my-repo "npm test"
 ab sync-branch my-repo agent/feature-x    # запушить ветку из песочницы обратно на Mac
 ```
 Такой CLI кроме того переиспользует HTTP Keep-Alive соединения (в случае батчей или демона сокета в песочнице) и автоматически распаковывает `gzip`.
@@ -222,7 +222,7 @@ ab sync-branch my-repo agent/feature-x    # запушить ветку из п�
 
 | Сценарий | Сейчас (`0.21.0`) | После внедрения Proposal | Выигрыш |
 | --- | --- | --- | --- |
-| **Понять, где проект и что в нём изменено** | 4–7 вызовов (`list_dir ~`, `list_dir ~/projects`, `bash: git status`, `bash: git log`, `bash: git diff --stat`) | 1 вызов: `repos_list` или `repo_overview` | **в 5× меньше шагов и RTT** |
+| **Понять, где проект и что в нём изменено** | 4–7 вызовов (`list_dir ~`, `list_dir ~/Downloads/projects`, `bash: git status`, `bash: git log`, `bash: git diff --stat`) | 1 вызов: `repos_list` или `repo_overview` | **в 5× меньше шагов и RTT** |
 | **Крупный рефакторинг на 15 файлов с прогоном тестов** | Десятки сетевых `read_file`/`edit_file` через туннель ИЛИ пуш черновых коммитов через GitHub | `ab clone` с Mac по Git Smart HTTP → локальная работа в песочнице → `git push` в `agent/<topic>` на Mac | **В 10× быстрее, чистая история `main`, 0 конфликтов с вашим IDE** |
 | **Сборка под macOS / Xcode без помех вашей работе** | Агент правит прямо вашу рабочую папку, ломая открытый индекс и фоновый dev-сервер | `git_worktree create` → сборка и тесты на Mac в изолированном worktree | **0 вмешательства в ваш открытый редактор** |
 | **Поиск символа в крупном репозитории** | JS-обход всех файлов (`search_files`), чтение артефактов не из `skipDirs` | `code_search` через `git grep` / `rg` + контекст строк + кеш `protected` | **В 10–50× быстрее, точное соблюдение `.gitignore`** |

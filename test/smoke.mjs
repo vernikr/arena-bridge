@@ -650,10 +650,10 @@ await test('a dropped tunnel is restarted and the new URL is reported', async ()
 
 await test('repeated --root flags accumulate instead of overwriting', async () => {
   const { parseArgs, validateConfig } = await import('../src/cli.mjs');
-  const args = parseArgs(['init', '--root', '~/projects', '--root', '~/Documents,~/notes']);
-  assert.deepEqual(args.flags.root, ['~/projects', '~/Documents,~/notes']);
+  const args = parseArgs(['init', '--root', '~/Downloads/projects', '--root', '~/Documents,~/notes']);
+  assert.deepEqual(args.flags.root, ['~/Downloads/projects', '~/Documents,~/notes']);
   const flat = args.flags.root.flatMap((v) => v.split(',')).map((v) => v.trim());
-  assert.deepEqual(flat, ['~/projects', '~/Documents', '~/notes']);
+  assert.deepEqual(flat, ['~/Downloads/projects', '~/Documents', '~/notes']);
   assert.deepEqual(validateConfig({ ...loaded, port: 8787 }), []);
   assert.ok(validateConfig({ ...loaded, port: 0 }).some((error) => error.includes('port')));
 });

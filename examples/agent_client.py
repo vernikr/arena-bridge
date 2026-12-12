@@ -8,7 +8,7 @@ and run it — it only needs the standard library.
 
     python3 agent_client.py devices
     python3 agent_client.py call bash '{"command":"uname -a"}'
-    python3 agent_client.py exec "ls -la ~/projects"
+    python3 agent_client.py exec "ls -la ~/Downloads/projects"
     python3 agent_client.py prompt
     python3 agent_client.py tools
 """

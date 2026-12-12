@@ -21,7 +21,7 @@ in the system settings is called "node", and the name of the app is scattered in
 A test run on the user's Mac wrote the test configuration over `~/.arena-bridge/config.json`:
 the agent token became `test-token`, the roots pointed at a temporary folder and Telegram was
 off. The configuration was restored with the previous token, the previous roots
-(`~/projects`, `~/Documents`) and the Telegram link.
+(`~/Downloads/projects`, `~/Documents`) and the Telegram link.
 
 Every test now checks that the configuration it touches lives in a temporary folder, so a test
 run can never touch the real one again.

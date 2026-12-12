@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## 0.21.7
+
+### Changed
+- Updated the documented and example workspace path to `~/Downloads/projects`; local setup now uses this directory as its primary root.
+
 ## 0.21.6
 
 ### Fixed

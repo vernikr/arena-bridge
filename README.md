@@ -63,7 +63,7 @@ pip install arena-bridge       # то же самое на Python
 
 ```bash
 # 1. один раз: создать конфиг, проверить машину, поднять API + туннель
-arena-bridge setup --root ~/projects --root ~/Documents
+arena-bridge setup --root ~/Downloads/projects --root ~/Documents
 
 # 2. скопировать блок «Paste this into the agent chat» и вставить его в чат с агентом
 ```
@@ -130,7 +130,7 @@ arena-bridge url                # текущий публичный URL
 
 ```bash
 pipx install arena-bridge       # или: pip install arena-bridge
-arena-bridge setup --root ~/projects
+arena-bridge setup --root ~/Downloads/projects
 ```
 
 ---

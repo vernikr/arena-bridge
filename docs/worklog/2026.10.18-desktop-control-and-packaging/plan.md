@@ -6,7 +6,7 @@ macOS desktop, and no per-call confirmations when the user opens a trust window.
 result as a self-contained, one-command-install artifact on GitHub and npm.
 
 ## Findings from the live run
-- The agent listed `/Users/vernikr/projects` and saw two folders, while the user has many more.
+- The agent listed `/Users/vernikr/Downloads/projects` and saw two folders, while the user has many more.
   Cause: `list_dir` always recursed one level (`depth === 0` in the condition), so the answer
   mixed the top level with the content of the first folders. Fixed: top level only by default,
   `recursive`/`depth` opt-in, `lstat` instead of `stat`, unreadable directories reported.
